@@ -87,8 +87,10 @@ class KoaNativeModule : Module() {
     }
 
     Function("dismissOverlays") {
-      val context = appContext.reactContext ?: return@Function
-      OverlayController.dismissAll(context)
+      val context = appContext.reactContext
+      if (context != null) {
+        OverlayController.dismissAll(context)
+      }
     }
 
     Function("startMonitoring") {
@@ -134,8 +136,10 @@ class KoaNativeModule : Module() {
     }
 
     Function("markMorningDone") { dateKey: String ->
-      val context = appContext.reactContext ?: return@Function
-      ScreenMonitorService.markMorningDone(context, dateKey)
+      val context = appContext.reactContext
+      if (context != null) {
+        ScreenMonitorService.markMorningDone(context, dateKey)
+      }
     }
 
     Function("resetSessionTimers") {
