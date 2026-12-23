@@ -1,6 +1,9 @@
 package expo.modules.koa
 
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -9,7 +12,15 @@ class KoaNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("KoaNative")
 
-    Events("onTick", "onBlinkDue", "onEyeBreakDue", "onBreakReset")
+    Events(
+      "onTick",
+      "onBlinkDue",
+      "onEyeBreakDue",
+      "onBreakReset",
+      "onMorningRoutineDue",
+      "onLateNightRestComplete",
+      "onLateNightRestBypassed",
+    )
 
     OnCreate {
       ScreenMonitorService.onEvent = { name, payload ->
@@ -24,9 +35,60 @@ class KoaNativeModule : Module() {
     Function("getCapabilities") {
       mapOf(
         "canTrackScreenOn" to true,
-        // Phase 4 activates SYSTEM_ALERT_WINDOW floating overlays.
-        "canShowOverlay" to false,
+        "canShowOverlay" to true,
       )
+    }
+
+    Function("canDrawOverlays") {
+      val context = appContext.reactContext ?: return@Function false
+      OverlayController.canDrawOverlays(context)
+    }
+
+    Function("requestOverlayPermission") {
+      val context = appContext.reactContext ?: return@Function false
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+        val intent = Intent(
+          Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+          Uri.parse("package:${context.packageName}"),
+        ).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        return@Function true
+      }
+      OverlayController.canDrawOverlays(context)
+    }
+
+    Function("previewOverlay") { kind: String ->
+      val context = appContext.reactContext ?: return@Function false
+      if (!OverlayController.canDrawOverlays(context)) return@Function false
+      val isDark = ScreenMonitorService.config.darkMode
+      when (kind) {
+        "blink" -> OverlayController.showBlinkPill(context, isDark)
+        "water" -> OverlayController.showWaterPill(context, isDark)
+        "morning" -> OverlayController.showMorningPill(
+          context,
+          isDark,
+          "Good morning · wash face & brush teeth",
+        )
+        "rest5s" -> OverlayController.showLateNightRestOverlay(
+          context = context,
+          durationSeconds = 5,
+          onCompleted = {
+            sendEvent("onLateNightRestComplete", mapOf("durationSeconds" to 5))
+          },
+          onBypassed = {
+            sendEvent("onLateNightRestBypassed", mapOf("snoozeMinutes" to 20))
+          },
+        )
+        else -> return@Function false
+      }
+      true
+    }
+
+    Function("dismissOverlays") {
+      val context = appContext.reactContext ?: return@Function
+      OverlayController.dismissAll(context)
     }
 
     Function("startMonitoring") {
@@ -56,7 +118,24 @@ class KoaNativeModule : Module() {
         quietStart = (options["quietStart"] as? String) ?: current.quietStart,
         quietEnd = (options["quietEnd"] as? String) ?: current.quietEnd,
         pausedUntilMs = (options["pausedUntilMs"] as? Number)?.toLong() ?: 0L,
+        darkMode = (options["darkMode"] as? Boolean) ?: current.darkMode,
+        lateNightRestEnabled = (options["lateNightRestEnabled"] as? Boolean)
+          ?: current.lateNightRestEnabled,
+        lateNightStart = (options["lateNightStart"] as? String) ?: current.lateNightStart,
+        lateNightEnd = (options["lateNightEnd"] as? String) ?: current.lateNightEnd,
+        lateNightTriggerMin = (options["lateNightTriggerMin"] as? Number)?.toInt()
+          ?: current.lateNightTriggerMin,
+        morningEnabled = (options["morningEnabled"] as? Boolean) ?: current.morningEnabled,
+        morningStart = (options["morningStart"] as? String) ?: current.morningStart,
+        morningEnd = (options["morningEnd"] as? String) ?: current.morningEnd,
+        morningWashFace = (options["morningWashFace"] as? Boolean) ?: current.morningWashFace,
+        morningBrushTeeth = (options["morningBrushTeeth"] as? Boolean) ?: current.morningBrushTeeth,
       )
+    }
+
+    Function("markMorningDone") { dateKey: String ->
+      val context = appContext.reactContext ?: return@Function
+      ScreenMonitorService.markMorningDone(context, dateKey)
     }
 
     Function("resetSessionTimers") {
@@ -76,10 +155,12 @@ class KoaNativeModule : Module() {
         "inCall" to snap.inCall,
         "quietHours" to snap.quietHours,
         "paused" to snap.paused,
+        "canDrawOverlays" to snap.canDrawOverlays,
         "screenSecondsToday" to snap.screenSecondsToday,
         "continuousSessionSeconds" to snap.continuousSessionSeconds,
         "nextEyeBreakSeconds" to snap.nextEyeBreakSeconds,
         "escalationTier" to snap.escalationTier,
+        "lastMorningTriggerDateKey" to snap.lastMorningTriggerDateKey,
       )
     }
   }

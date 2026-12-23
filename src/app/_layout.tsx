@@ -20,7 +20,7 @@ import {
   syncNativeConfig,
 } from '@/services/nativeEngine';
 import { initNotifications } from '@/services/notifications';
-import { useKoaStore } from '@/store/useKoaStore';
+import { flushKoaStorage, useKoaStore } from '@/store/useKoaStore';
 import { KoaThemeProvider, useKoaTheme } from '@/theme/ThemeContext';
 
 SplashScreen.preventAutoHideAsync();
@@ -41,6 +41,16 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const quietHoursStart = useKoaStore((s) => s.quietHoursStart);
   const quietHoursEnd = useKoaStore((s) => s.quietHoursEnd);
   const pausedUntil = useKoaStore((s) => s.pausedUntil);
+  const lateNightRestEnabled = useKoaStore((s) => s.lateNightRestEnabled);
+  const lateNightStart = useKoaStore((s) => s.lateNightStart);
+  const lateNightEnd = useKoaStore((s) => s.lateNightEnd);
+  const lateNightTriggerMin = useKoaStore((s) => s.lateNightTriggerMin);
+  const morningRoutineEnabled = useKoaStore((s) => s.morningRoutineEnabled);
+  const morningStart = useKoaStore((s) => s.morningStart);
+  const morningEnd = useKoaStore((s) => s.morningEnd);
+  const morningWashFace = useKoaStore((s) => s.morningWashFace);
+  const morningBrushTeeth = useKoaStore((s) => s.morningBrushTeeth);
+  const markMorningPrompted = useKoaStore((s) => s.markMorningPrompted);
 
   useEffect(() => {
     if (fontsReady) {
@@ -80,25 +90,46 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
       quietStart: quietHoursStart,
       quietEnd: quietHoursEnd,
       pausedUntilMs: pausedUntil ?? 0,
+      darkMode: isDark,
+      lateNightRestEnabled,
+      lateNightStart,
+      lateNightEnd,
+      lateNightTriggerMin,
+      morningEnabled: morningRoutineEnabled,
+      morningStart,
+      morningEnd,
+      morningWashFace,
+      morningBrushTeeth,
     });
   }, [
     autoEscalateBlink,
     blinkFrequency,
     eyeBreakIntervalMin,
+    isDark,
+    lateNightEnd,
+    lateNightRestEnabled,
+    lateNightStart,
+    lateNightTriggerMin,
+    morningBrushTeeth,
+    morningEnd,
+    morningRoutineEnabled,
+    morningStart,
+    morningWashFace,
     pauseDuringCalls,
     pausedUntil,
     quietHoursEnd,
     quietHoursStart,
   ]);
 
-  // Subscribe to events emitted by the Kotlin foreground service (Phase 3)
+  // Subscribe to events emitted by the Kotlin foreground service (Phase 3 & 4)
   useEffect(() => {
     if (!isNativeMonitorAvailable()) return;
     return subscribeNativeEvents({
       onBlinkDue: () => triggerPill('blink'),
       onEyeBreakDue: () => router.push('/eye-break'),
+      onMorningRoutineDue: () => markMorningPrompted(),
     });
-  }, [triggerPill]);
+  }, [markMorningPrompted, triggerPill]);
 
   // Live in-app foreground session ticker (supplements Expo Go / iOS / Web)
   useEffect(() => {
@@ -109,6 +140,9 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
       active = state === 'active';
       if (active) {
         ensureTodayRollover();
+      } else {
+        // Flush any throttled in-memory writes immediately before backgrounding.
+        flushKoaStorage();
       }
     });
 

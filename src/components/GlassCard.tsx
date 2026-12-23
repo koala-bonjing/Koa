@@ -47,8 +47,8 @@ export function GlassCard({
     intensity ??
     (Platform.OS === 'android'
       ? variant === 'hero'
-        ? 58
-        : 44
+        ? 52
+        : 40
       : variant === 'hero'
         ? 62
         : 46);
@@ -81,7 +81,7 @@ export function GlassCard({
           blurTarget={Platform.OS === 'android' && blurTargetRef ? blurTargetRef : undefined}
           blurMethod={Platform.OS === 'android' ? 'dimezisBlurViewSdk31Plus' : undefined}
           intensity={resolvedIntensity}
-          blurReductionFactor={Platform.OS === 'android' ? 3 : undefined}
+          blurReductionFactor={Platform.OS === 'android' ? 6 : undefined}
           tint={isDark ? 'dark' : 'light'}
           style={[StyleSheet.absoluteFill, { borderRadius: resolvedRadius }]}
         />

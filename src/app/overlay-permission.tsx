@@ -1,5 +1,5 @@
-import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Alert, AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,6 +8,12 @@ import { GlassCard } from '@/components/GlassCard';
 import { PressableScale } from '@/components/PressableScale';
 import { ScreenBackdrop, ScreenHeader } from '@/components/ScreenBackdrop';
 import { StitchBlinkEyeIcon, StitchWaterDropIcon } from '@/components/StitchPills';
+import {
+  canDrawOverlays,
+  canShowNativeOverlay,
+  previewNativeOverlay,
+  requestOverlayPermission,
+} from '@/services/nativeEngine';
 import { ensureNotificationPermission } from '@/services/notifications';
 import { useKoaStore } from '@/store/useKoaStore';
 import { useKoaTheme } from '@/theme/ThemeContext';
@@ -17,6 +23,43 @@ export default function OverlayPermissionScreen() {
   const { colors, isDark } = useKoaTheme();
   const triggerPill = useKoaStore((s) => s.triggerPill);
   const updateSettings = useKoaStore((s) => s.updateSettings);
+
+  const overlaySupported = canShowNativeOverlay();
+  const [overlayGranted, setOverlayGranted] = useState(() => canDrawOverlays());
+
+  // Re-check permission automatically when returning from Android Settings
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        setOverlayGranted(canDrawOverlays());
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  const handleGrantOverlay = () => {
+    if (!overlaySupported) {
+      Alert.alert(
+        'Requires Android Dev Build',
+        'Cross-app floating overlays require Koa’s Kotlin module (`eas build --profile development`). You can still preview both animated pills inside Koa above!'
+      );
+      return;
+    }
+    requestOverlayPermission();
+  };
+
+  const handlePreview = (kind: 'blink' | 'water' | 'morning' | 'rest5s') => {
+    if (overlayGranted) {
+      previewNativeOverlay(kind);
+    } else if (kind === 'blink' || kind === 'water') {
+      triggerPill(kind);
+    } else {
+      Alert.alert(
+        'Overlay permission needed',
+        'Grant “Display over other apps” first to preview the system-wide morning pill or 5s rest overlay.'
+      );
+    }
+  };
 
   const handleUseNotifications = async () => {
     await ensureNotificationPermission();
@@ -47,17 +90,35 @@ export default function OverlayPermissionScreen() {
       />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Live animated Stitch pill previews */}
+        {/* Status badge */}
         <Animated.View entering={FadeInDown.duration(Motion.surfaceEnterMs)}>
           <GlassCard variant="hero" contentStyle={styles.previewCard}>
-            <Text style={[styles.previewLabel, { color: colors.onSurfaceVariant }]}>
-              Live Stitch pill animations (tap to pop at top)
-            </Text>
+            <View
+              style={[
+                styles.statusBadge,
+                {
+                  backgroundColor: overlayGranted ? colors.surfaceHigh : colors.surfaceLow,
+                },
+              ]}
+            >
+              <Ionicons
+                name={overlayGranted ? 'checkmark-circle' : 'information-circle-outline'}
+                size={16}
+                color={overlayGranted ? colors.tertiary : colors.onSurfaceVariant}
+              />
+              <Text style={[styles.statusText, { color: colors.onSurface }]}>
+                {overlayGranted
+                  ? 'Overlay permission granted'
+                  : overlaySupported
+                    ? 'Not granted — using notifications fallback'
+                    : 'Android Dev Build feature (in-app preview active)'}
+              </Text>
+            </View>
 
             <View style={styles.pillRow}>
               <PressableScale
                 haptic="selection"
-                onPress={() => triggerPill('blink')}
+                onPress={() => handlePreview('blink')}
                 style={[
                   styles.pillPreview,
                   {
@@ -73,7 +134,7 @@ export default function OverlayPermissionScreen() {
 
               <PressableScale
                 haptic="selection"
-                onPress={() => triggerPill('water')}
+                onPress={() => handlePreview('water')}
                 style={[
                   styles.pillPreview,
                   {
@@ -89,8 +150,31 @@ export default function OverlayPermissionScreen() {
             </View>
 
             <Text style={[styles.previewHint, { color: colors.onSurfaceVariant }]}>
-              Blink eye & bouncy water droplet animate silently for ~4 seconds, then drift away.
+              Tap either pill to preview. When granted, they float softly on top of other apps for ~4 seconds without blocking taps.
             </Text>
+
+            {overlayGranted ? (
+              <View style={styles.extraPreviewRow}>
+                <PressableScale
+                  haptic="selection"
+                  onPress={() => handlePreview('morning')}
+                  style={[styles.miniBtn, { backgroundColor: colors.surfaceLow }]}
+                >
+                  <Text style={[styles.miniBtnText, { color: colors.onSurface }]}>
+                    Preview morning
+                  </Text>
+                </PressableScale>
+                <PressableScale
+                  haptic="selection"
+                  onPress={() => handlePreview('rest5s')}
+                  style={[styles.miniBtn, { backgroundColor: colors.surfaceLow }]}
+                >
+                  <Text style={[styles.miniBtnText, { color: colors.secondary }]}>
+                    Preview 5s rest
+                  </Text>
+                </PressableScale>
+              </View>
+            ) : null}
           </GlassCard>
         </Animated.View>
 
@@ -99,12 +183,13 @@ export default function OverlayPermissionScreen() {
         >
           <GlassCard>
             <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>
-              In-app now vs. system-wide in Phase 4
+              What Display over other apps enables
             </Text>
             <View style={styles.bullets}>
-              <Bullet text="Working now: both animated pills appear inside Koa during active sessions." />
-              <Bullet text="Phase 4 (Kotlin Dev Build): adds Display over other apps so they float over YouTube, browsers, and feeds." />
-              <Bullet text="Optional 1–4 AM 30s rest overlay (hold 3s anywhere to exit)." />
+              <Bullet text="Silent blinking eye pill over YouTube, Chrome, and feeds." />
+              <Bullet text="Bouncy water droplet pill without leaving your current app." />
+              <Bullet text="Morning wash-face & brush-teeth banner on first phone unlock." />
+              <Bullet text="Optional 1–4 AM 30s rest overlay (hold 3s anywhere to exit, auto-cancels on calls/screen-off)." />
             </View>
           </GlassCard>
         </Animated.View>
@@ -115,14 +200,19 @@ export default function OverlayPermissionScreen() {
         >
           <PressableScale
             haptic="light"
-            onPress={() => {
-              updateSettings({ notificationStyle: 'pill' });
-              triggerPill('blink');
-            }}
-            style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
+            onPress={overlayGranted ? () => router.back() : handleGrantOverlay}
+            style={[
+              styles.primaryBtn,
+              { backgroundColor: overlayGranted ? colors.tertiary : colors.primary },
+            ]}
           >
-            <Text style={[styles.primaryBtnText, { color: colors.onPrimary }]}>
-              Keep floating pills on
+            <Text
+              style={[
+                styles.primaryBtnText,
+                { color: overlayGranted ? colors.onTertiary : colors.onPrimary },
+              ]}
+            >
+              {overlayGranted ? 'Overlay ready — Done' : 'Allow floating overlay'}
             </Text>
           </PressableScale>
 
@@ -175,9 +265,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: Spacing.xl,
   },
-  previewLabel: {
-    ...Typography.labelSm,
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Radii.full,
     marginBottom: Spacing.md,
+  },
+  statusText: {
+    ...Typography.labelSm,
   },
   pillRow: {
     flexDirection: 'row',
@@ -193,6 +291,19 @@ const styles = StyleSheet.create({
     ...Typography.bodySm,
     textAlign: 'center',
     marginTop: Spacing.md,
+  },
+  extraPreviewRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginTop: Spacing.md,
+  },
+  miniBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: Radii.full,
+  },
+  miniBtnText: {
+    ...Typography.labelSm,
   },
   sectionTitle: {
     ...Typography.titleMd,

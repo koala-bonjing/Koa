@@ -8,13 +8,37 @@ public class KoaNativeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("KoaNative")
 
-    Events("onTick", "onBlinkDue", "onEyeBreakDue", "onBreakReset")
+    Events(
+      "onTick",
+      "onBlinkDue",
+      "onEyeBreakDue",
+      "onBreakReset",
+      "onMorningRoutineDue",
+      "onLateNightRestComplete",
+      "onLateNightRestBypassed"
+    )
 
     Function("getCapabilities") {
       return [
         "canTrackScreenOn": false,
         "canShowOverlay": false
       ]
+    }
+
+    Function("canDrawOverlays") { () -> Bool in
+      return false
+    }
+
+    Function("requestOverlayPermission") { () -> Bool in
+      return false
+    }
+
+    Function("previewOverlay") { (_ kind: String) -> Bool in
+      return false
+    }
+
+    Function("dismissOverlays") {
+      // No-op on iOS
     }
 
     Function("startMonitoring") { () -> Bool in
@@ -26,6 +50,10 @@ public class KoaNativeModule: Module {
     }
 
     Function("updateConfig") { (_ options: [String: Any?]) in
+      // No-op on iOS
+    }
+
+    Function("markMorningDone") { (_ dateKey: String) in
       // No-op on iOS
     }
 

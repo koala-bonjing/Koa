@@ -1,13 +1,11 @@
 import React, { createContext, useContext, useEffect, useRef, type ComponentRef } from 'react';
-import { AccessibilityInfo, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -56,96 +54,68 @@ const SoftGlowOrb = React.memo(function SoftGlowOrb({
   );
 });
 
+const AmbientBackdropContent = React.memo(function AmbientBackdropContent({
+  backdrop,
+  orbPrimaryHex,
+  orbSecondaryHex,
+  orbTertiaryHex,
+  orbOpacity,
+}: {
+  backdrop: readonly [string, string, string];
+  orbPrimaryHex: string;
+  orbSecondaryHex: string;
+  orbTertiaryHex: string;
+  orbOpacity: number;
+}) {
+  return (
+    <>
+      <LinearGradient
+        colors={[...backdrop]}
+        start={{ x: 0.05, y: 0 }}
+        end={{ x: 0.95, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={styles.orbTopRight}>
+        <SoftGlowOrb id="orbBlue" color={orbPrimaryHex} opacity={orbOpacity} size={300} />
+      </View>
+      <View style={styles.orbMidLeft}>
+        <SoftGlowOrb id="orbLavender" color={orbSecondaryHex} opacity={orbOpacity} size={290} />
+      </View>
+      <View style={styles.orbBottomRight}>
+        <SoftGlowOrb
+          id="orbMint"
+          color={orbTertiaryHex}
+          opacity={orbOpacity * 0.92}
+          size={280}
+        />
+      </View>
+    </>
+  );
+});
+
 /**
- * Ambient luminous canvas wrapped in BlurTargetView (Android SDK 31+ real blur target)
- * kept as a sibling behind children so every GlassCard blurs the live colors beneath it.
+ * Ambient luminous canvas wrapped in BlurTargetView (Android SDK 31+ real blur target).
+ * Kept static while scrolling so Android BlurView cards stay silky 60fps instead of
+ * re-blurring moving SVG gradients every single frame.
  */
 export function ScreenBackdrop({ children, edges = ['top'] }: ScreenBackdropProps) {
   const { colors } = useKoaTheme();
   const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
-  const driftA = useSharedValue(0);
-  const driftB = useSharedValue(0);
-
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
-      if (!active || reduceMotion) return;
-
-      driftA.value = withRepeat(
-        withSequence(
-          withTiming(1, { duration: 9500, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0, { duration: 9500, easing: Easing.inOut(Easing.sin) })
-        ),
-        -1,
-        false
-      );
-
-      driftB.value = withRepeat(
-        withSequence(
-          withTiming(1, { duration: 11500, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0, { duration: 11500, easing: Easing.inOut(Easing.sin) })
-        ),
-        -1,
-        false
-      );
-    });
-    return () => {
-      active = false;
-    };
-  }, [driftA, driftB]);
-
-  const orbTopStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: driftA.value * 22 - 11 },
-      { translateY: driftA.value * 16 - 8 },
-    ],
-  }));
-
-  const orbMidStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: -driftB.value * 20 + 10 },
-      { translateY: driftB.value * 20 - 10 },
-    ],
-  }));
 
   return (
     <View style={styles.flex}>
-      {/* Background sibling targeted by Android BlurView — never wraps GlassCards themselves */}
       <BlurTargetView
         ref={blurTargetRef}
         pointerEvents="none"
         style={StyleSheet.absoluteFill}
       >
-        <LinearGradient
-          colors={[...colors.backdrop]}
-          start={{ x: 0.05, y: 0 }}
-          end={{ x: 0.95, y: 1 }}
-          style={StyleSheet.absoluteFill}
+        <AmbientBackdropContent
+          backdrop={colors.backdrop}
+          orbPrimaryHex={colors.orbPrimaryHex}
+          orbSecondaryHex={colors.orbSecondaryHex}
+          orbTertiaryHex={colors.orbTertiaryHex}
+          orbOpacity={colors.orbOpacity}
         />
-        <Animated.View style={[styles.orbTopRight, orbTopStyle]}>
-          <SoftGlowOrb
-            id="orbBlue"
-            color={colors.orbPrimaryHex}
-            opacity={colors.orbOpacity}
-            size={300}
-          />
-        </Animated.View>
-        <Animated.View style={[styles.orbMidLeft, orbMidStyle]}>
-          <SoftGlowOrb
-            id="orbLavender"
-            color={colors.orbSecondaryHex}
-            opacity={colors.orbOpacity}
-            size={290}
-          />
-        </Animated.View>
-        <Animated.View style={[styles.orbBottomRight, orbTopStyle]}>
-          <SoftGlowOrb
-            id="orbMint"
-            color={colors.orbTertiaryHex}
-            opacity={colors.orbOpacity * 0.92}
-            size={280}
-          />
-        </Animated.View>
       </BlurTargetView>
 
       <BlurTargetContext.Provider value={blurTargetRef}>
@@ -218,7 +188,8 @@ export function ScreenHeader({ eyebrow, title, leftAction, rightAction }: Screen
             <BlurView
               blurTarget={blurTargetRef}
               blurMethod="dimezisBlurViewSdk31Plus"
-              intensity={45}
+              intensity={38}
+              blurReductionFactor={6}
               tint={isDark ? 'dark' : 'light'}
               style={StyleSheet.absoluteFill}
             />

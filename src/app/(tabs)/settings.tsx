@@ -11,6 +11,7 @@ import { SegmentedControl } from '@/components/SegmentedControl';
 import {
   getNativeSnapshot,
   isNativeMonitorAvailable,
+  previewNativeOverlay,
   simulateNativeMinutes,
   startNativeMonitoring,
   stopNativeMonitoring,
@@ -41,6 +42,11 @@ export default function SettingsScreen() {
   const quietHoursStart = useKoaStore((s) => s.quietHoursStart);
   const quietHoursEnd = useKoaStore((s) => s.quietHoursEnd);
   const lateNightRestEnabled = useKoaStore((s) => s.lateNightRestEnabled);
+  const morningRoutineEnabled = useKoaStore((s) => s.morningRoutineEnabled);
+  const morningStart = useKoaStore((s) => s.morningStart);
+  const morningEnd = useKoaStore((s) => s.morningEnd);
+  const morningWashFace = useKoaStore((s) => s.morningWashFace);
+  const morningBrushTeeth = useKoaStore((s) => s.morningBrushTeeth);
   const pauseDuringCalls = useKoaStore((s) => s.pauseDuringCalls);
   const notificationStyle = useKoaStore((s) => s.notificationStyle);
   const updateSettings = useKoaStore((s) => s.updateSettings);
@@ -284,6 +290,54 @@ export default function SettingsScreen() {
           </GlassCard>
         </Animated.View>
 
+        {/* Morning Routine (First unlock after waking up) */}
+        <Animated.View
+          entering={FadeInDown.duration(Motion.surfaceEnterMs).delay(Motion.staggerMs * 3)}
+        >
+          <Text style={[styles.groupTitle, { color: colors.onSurfaceVariant }]}>
+            Morning routine
+          </Text>
+          <GlassCard>
+            <View style={styles.settingRow}>
+              <View style={styles.flex}>
+                <Text style={[styles.rowTitle, { color: colors.onSurface }]}>
+                  Remind on first unlock
+                </Text>
+                <Text style={[styles.rowSub, { color: colors.onSurfaceVariant }]}>
+                  {formatQuietWindow(morningStart, morningEnd)} · once per morning after sleep
+                </Text>
+              </View>
+              <Switch
+                value={morningRoutineEnabled}
+                onValueChange={(val) => updateSettings({ morningRoutineEnabled: val })}
+                trackColor={{ false: colors.track, true: colors.tertiary }}
+              />
+            </View>
+            {morningRoutineEnabled ? (
+              <>
+                <View style={[styles.divider, { backgroundColor: colors.glassSubtleBorder }]} />
+                <View style={styles.settingRow}>
+                  <Text style={[styles.rowTitle, { color: colors.onSurface }]}>Wash face</Text>
+                  <Switch
+                    value={morningWashFace}
+                    onValueChange={(val) => updateSettings({ morningWashFace: val })}
+                    trackColor={{ false: colors.track, true: colors.primary }}
+                  />
+                </View>
+                <View style={[styles.divider, { backgroundColor: colors.glassSubtleBorder }]} />
+                <View style={styles.settingRow}>
+                  <Text style={[styles.rowTitle, { color: colors.onSurface }]}>Brush teeth</Text>
+                  <Switch
+                    value={morningBrushTeeth}
+                    onValueChange={(val) => updateSettings({ morningBrushTeeth: val })}
+                    trackColor={{ false: colors.track, true: colors.primary }}
+                  />
+                </View>
+              </>
+            ) : null}
+          </GlassCard>
+        </Animated.View>
+
         {/* Late-Night Rest Overlay */}
         <Animated.View
           entering={FadeInDown.duration(Motion.surfaceEnterMs).delay(Motion.staggerMs * 3)}
@@ -487,6 +541,28 @@ export default function SettingsScreen() {
                 style={[styles.testBtn, { backgroundColor: colors.surfaceLow }]}
               >
                 <Text style={[styles.rowValue, { color: colors.onSurface }]}>Snapshot</Text>
+              </PressableScale>
+            </View>
+            <View style={[styles.previewRow, { marginTop: Spacing.sm }]}>
+              <PressableScale
+                haptic="selection"
+                onPress={() => {
+                  const ok = previewNativeOverlay('morning');
+                  if (!ok) Alert.alert('Grant overlay first', 'Enable Display over other apps to preview system-wide pills.');
+                }}
+                style={[styles.testBtn, { backgroundColor: colors.surfaceLow }]}
+              >
+                <Text style={[styles.rowValue, { color: colors.onSurface }]}>Morning pill</Text>
+              </PressableScale>
+              <PressableScale
+                haptic="selection"
+                onPress={() => {
+                  const ok = previewNativeOverlay('rest5s');
+                  if (!ok) Alert.alert('Grant overlay first', 'Enable Display over other apps to preview the 5s rest overlay.');
+                }}
+                style={[styles.testBtn, { backgroundColor: colors.surfaceLow }]}
+              >
+                <Text style={[styles.rowValue, { color: colors.secondary }]}>5s Rest overlay</Text>
               </PressableScale>
             </View>
           </GlassCard>

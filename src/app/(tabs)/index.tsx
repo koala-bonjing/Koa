@@ -36,6 +36,14 @@ export default function HomeScreen() {
   const setPause = useKoaStore((s) => s.setPause);
   const quietHoursStart = useKoaStore((s) => s.quietHoursStart);
   const quietHoursEnd = useKoaStore((s) => s.quietHoursEnd);
+  const morningRoutineEnabled = useKoaStore((s) => s.morningRoutineEnabled);
+  const morningStart = useKoaStore((s) => s.morningStart);
+  const morningEnd = useKoaStore((s) => s.morningEnd);
+  const morningWashFace = useKoaStore((s) => s.morningWashFace);
+  const morningBrushTeeth = useKoaStore((s) => s.morningBrushTeeth);
+  const morningWashDoneToday = useKoaStore((s) => s.morningWashDoneToday);
+  const morningBrushDoneToday = useKoaStore((s) => s.morningBrushDoneToday);
+  const toggleMorningTask = useKoaStore((s) => s.toggleMorningTask);
 
   const [justAdded, setJustAdded] = useState(false);
   const [pauseVisible, setPauseVisible] = useState(false);
@@ -56,6 +64,11 @@ export default function HomeScreen() {
   const remainingMl = Math.max(0, waterGoalMl - waterMl);
   const isPaused = Boolean(pausedUntil && now < pausedUntil);
   const quiet = isInQuietHours(new Date(now), quietHoursStart, quietHoursEnd);
+  const inMorningWindow = isInQuietHours(new Date(now), morningStart, morningEnd);
+  const hasPendingMorning =
+    morningRoutineEnabled &&
+    inMorningWindow &&
+    ((morningWashFace && !morningWashDoneToday) || (morningBrushTeeth && !morningBrushDoneToday));
 
   const koaStatus = computeKoaStatus({
     isPaused,
@@ -119,6 +132,83 @@ export default function HomeScreen() {
             </View>
           </GlassCard>
         </Animated.View>
+
+        {/* Morning Check-In Card (auto-hides once completed or outside morning window) */}
+        {hasPendingMorning ? (
+          <Animated.View entering={FadeInDown.duration(Motion.surfaceEnterMs).delay(35)}>
+            <GlassCard variant="default">
+              <View style={styles.inlineHeader}>
+                <Ionicons name="sunny-outline" size={17} color={colors.tertiary} />
+                <Text style={[styles.cardTitle, { color: colors.onSurface }]}>
+                  Good morning check-in
+                </Text>
+              </View>
+              <View style={styles.morningRow}>
+                {morningWashFace ? (
+                  <PressableScale
+                    haptic="selection"
+                    onPress={() => toggleMorningTask('wash')}
+                    style={[
+                      styles.morningChip,
+                      {
+                        backgroundColor: morningWashDoneToday
+                          ? colors.tertiary
+                          : colors.surfaceLow,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={morningWashDoneToday ? 'checkmark-circle' : 'ellipse-outline'}
+                      size={18}
+                      color={morningWashDoneToday ? colors.onTertiary : colors.onSurfaceVariant}
+                    />
+                    <Text
+                      style={[
+                        styles.morningText,
+                        {
+                          color: morningWashDoneToday ? colors.onTertiary : colors.onSurface,
+                        },
+                      ]}
+                    >
+                      Wash face
+                    </Text>
+                  </PressableScale>
+                ) : null}
+
+                {morningBrushTeeth ? (
+                  <PressableScale
+                    haptic="selection"
+                    onPress={() => toggleMorningTask('brush')}
+                    style={[
+                      styles.morningChip,
+                      {
+                        backgroundColor: morningBrushDoneToday
+                          ? colors.tertiary
+                          : colors.surfaceLow,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={morningBrushDoneToday ? 'checkmark-circle' : 'ellipse-outline'}
+                      size={18}
+                      color={morningBrushDoneToday ? colors.onTertiary : colors.onSurfaceVariant}
+                    />
+                    <Text
+                      style={[
+                        styles.morningText,
+                        {
+                          color: morningBrushDoneToday ? colors.onTertiary : colors.onSurface,
+                        },
+                      ]}
+                    >
+                      Brush teeth
+                    </Text>
+                  </PressableScale>
+                ) : null}
+              </View>
+            </GlassCard>
+          </Animated.View>
+        ) : null}
 
         {/* Hero Focus Card: Next Eye Break */}
         <Animated.View
@@ -466,5 +556,23 @@ const styles = StyleSheet.create({
   },
   bentoHint: {
     ...Typography.bodySm,
+  },
+  morningRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginTop: Spacing.sm + 2,
+  },
+  morningChip: {
+    flex: 1,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: Radii.full,
+    paddingHorizontal: 12,
+  },
+  morningText: {
+    ...Typography.labelSm,
   },
 });

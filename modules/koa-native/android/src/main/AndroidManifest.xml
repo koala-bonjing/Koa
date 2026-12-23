@@ -2,6 +2,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Optional: only requested via user action when enabling cross-app floating pills or late-night rest overlay -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application>
         <service
@@ -10,7 +12,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Wellness screen-on timer that tracks active display usage and sends periodic blink and 20-20-20 eye rest reminders." />
+                android:value="Wellness screen-on timer that tracks active display usage and sends periodic blink, morning routine, and 20-20-20 eye rest reminders." />
         </service>
     </application>
 </manifest>

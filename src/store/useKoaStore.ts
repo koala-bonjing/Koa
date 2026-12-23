@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 
 import { scheduleNextWaterNotification } from '@/services/notifications';
 import {
@@ -14,6 +14,48 @@ import {
   type WaterUnit,
 } from '@/services/wellness';
 
+// Throttle disk writes so the 1s active-session ticker never hammers AsyncStorage.
+const PERSIST_INTERVAL_MS = 10_000;
+let pendingKey: string | null = null;
+let pendingValue: string | null = null;
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function flushKoaStorage(): void {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  if (pendingKey !== null && pendingValue !== null) {
+    const k = pendingKey;
+    const v = pendingValue;
+    pendingKey = null;
+    pendingValue = null;
+    AsyncStorage.setItem(k, v).catch(() => {});
+  }
+}
+
+const throttledStorage: StateStorage = {
+  getItem: (name) => AsyncStorage.getItem(name),
+  setItem: (name, value) => {
+    pendingKey = name;
+    pendingValue = value;
+    if (!persistTimer) {
+      persistTimer = setTimeout(() => {
+        flushKoaStorage();
+      }, PERSIST_INTERVAL_MS);
+    }
+  },
+  removeItem: (name) => {
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+    pendingKey = null;
+    pendingValue = null;
+    return AsyncStorage.removeItem(name);
+  },
+};
+
 export interface KoaState {
   // Preferences
   blinkFrequency: BlinkFrequency;
@@ -26,6 +68,14 @@ export interface KoaState {
   quietHoursStart: string;
   quietHoursEnd: string;
   lateNightRestEnabled: boolean;
+  lateNightStart: string;
+  lateNightEnd: string;
+  lateNightTriggerMin: number;
+  morningRoutineEnabled: boolean;
+  morningStart: string;
+  morningEnd: string;
+  morningWashFace: boolean;
+  morningBrushTeeth: boolean;
   pauseDuringCalls: boolean;
   notificationStyle: NotificationStyle;
   hasSeenOnboarding: boolean;
@@ -37,6 +87,9 @@ export interface KoaState {
   skippedBreaksToday: number;
   screenSecondsToday: number;
   continuousSessionSeconds: number;
+  morningWashDoneToday: boolean;
+  morningBrushDoneToday: boolean;
+  morningPromptedToday: boolean;
   nextEyeBreakAt: number;
   nextWaterReminderAt: number;
   nextBlinkAt: number | null;
@@ -57,6 +110,8 @@ export interface KoaState {
   recordEyeBreakCompleted: () => void;
   recordEyeBreakSkipped: () => void;
   snoozeEyeBreak: (minutes?: number) => void;
+  toggleMorningTask: (task: 'wash' | 'brush') => void;
+  markMorningPrompted: () => void;
   setPause: (minutes: number | null, label: string | null) => void;
   tickSecond: () => void;
   triggerPill: (kind: 'blink' | 'water') => void;
@@ -75,6 +130,14 @@ export interface KoaState {
         | 'quietHoursStart'
         | 'quietHoursEnd'
         | 'lateNightRestEnabled'
+        | 'lateNightStart'
+        | 'lateNightEnd'
+        | 'lateNightTriggerMin'
+        | 'morningRoutineEnabled'
+        | 'morningStart'
+        | 'morningEnd'
+        | 'morningWashFace'
+        | 'morningBrushTeeth'
         | 'pauseDuringCalls'
         | 'notificationStyle'
         | 'hasSeenOnboarding'
@@ -93,6 +156,9 @@ const createFreshDailyState = () => ({
   skippedBreaksToday: 0,
   screenSecondsToday: 0,
   continuousSessionSeconds: 0,
+  morningWashDoneToday: false,
+  morningBrushDoneToday: false,
+  morningPromptedToday: false,
   nextEyeBreakAt: nowMs() + 20 * 60_000,
   nextWaterReminderAt: nowMs() + 45 * 60_000,
   nextBlinkAt: null as number | null,
@@ -114,6 +180,14 @@ export const useKoaStore = create<KoaState>()(
       quietHoursStart: '22:00',
       quietHoursEnd: '07:00',
       lateNightRestEnabled: false,
+      lateNightStart: '01:00',
+      lateNightEnd: '04:00',
+      lateNightTriggerMin: 30,
+      morningRoutineEnabled: true,
+      morningStart: '05:00',
+      morningEnd: '11:00',
+      morningWashFace: true,
+      morningBrushTeeth: true,
       pauseDuringCalls: true,
       notificationStyle: 'pill',
       hasSeenOnboarding: false,
@@ -155,6 +229,9 @@ export const useKoaStore = create<KoaState>()(
           skippedBreaksToday: 0,
           screenSecondsToday: 0,
           continuousSessionSeconds: 0,
+          morningWashDoneToday: false,
+          morningBrushDoneToday: false,
+          morningPromptedToday: false,
           nextEyeBreakAt: nowMs() + s.eyeBreakIntervalMin * 60_000,
           nextWaterReminderAt: nowMs() + s.waterReminderIntervalMin * 60_000,
           nextBlinkAt: null,
@@ -227,6 +304,17 @@ export const useKoaStore = create<KoaState>()(
       snoozeEyeBreak: (minutes = 5) => {
         set({ nextEyeBreakAt: nowMs() + minutes * 60_000 });
       },
+
+      toggleMorningTask: (task) => {
+        const s = get();
+        if (task === 'wash') {
+          set({ morningWashDoneToday: !s.morningWashDoneToday });
+        } else {
+          set({ morningBrushDoneToday: !s.morningBrushDoneToday });
+        }
+      },
+
+      markMorningPrompted: () => set({ morningPromptedToday: true }),
 
       setPause: (minutes, label) => {
         const s = get();
@@ -353,7 +441,7 @@ export const useKoaStore = create<KoaState>()(
     }),
     {
       name: 'koa-wellness-store-v1',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createJSONStorage(() => throttledStorage),
       partialize: (state) => ({
         blinkFrequency: state.blinkFrequency,
         autoEscalateBlink: state.autoEscalateBlink,
@@ -365,6 +453,14 @@ export const useKoaStore = create<KoaState>()(
         quietHoursStart: state.quietHoursStart,
         quietHoursEnd: state.quietHoursEnd,
         lateNightRestEnabled: state.lateNightRestEnabled,
+        lateNightStart: state.lateNightStart,
+        lateNightEnd: state.lateNightEnd,
+        lateNightTriggerMin: state.lateNightTriggerMin,
+        morningRoutineEnabled: state.morningRoutineEnabled,
+        morningStart: state.morningStart,
+        morningEnd: state.morningEnd,
+        morningWashFace: state.morningWashFace,
+        morningBrushTeeth: state.morningBrushTeeth,
         pauseDuringCalls: state.pauseDuringCalls,
         notificationStyle: state.notificationStyle,
         hasSeenOnboarding: state.hasSeenOnboarding,
@@ -374,6 +470,9 @@ export const useKoaStore = create<KoaState>()(
         skippedBreaksToday: state.skippedBreaksToday,
         screenSecondsToday: state.screenSecondsToday,
         continuousSessionSeconds: state.continuousSessionSeconds,
+        morningWashDoneToday: state.morningWashDoneToday,
+        morningBrushDoneToday: state.morningBrushDoneToday,
+        morningPromptedToday: state.morningPromptedToday,
         nextEyeBreakAt: state.nextEyeBreakAt,
         nextWaterReminderAt: state.nextWaterReminderAt,
         nextBlinkAt: state.nextBlinkAt,
